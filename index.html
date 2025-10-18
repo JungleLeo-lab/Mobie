@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+<title>手机姿态传感器记录器</title>
+<style>
+  :root{
+    --bg:#0f172a;           /* 深蓝灰 */
+    --card:#111827;         /* 牌面底色 */
+    --muted:#9ca3af;        /* 次要文字 */
+    --accent:#22d3ee;       /* 青色强调 */
+    --ok:#34d399;           /* 绿色 */
+    --warn:#f59e0b;         /* 橙色 */
+    --bad:#ef4444;          /* 红色 */
+    --border:#1f2937;
+    --btn:#0ea5e9;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family: ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+    background: radial-gradient(1200px 800px at 80% -20%, #1e293b 0%, var(--bg) 60%);
+    color:#e5e7eb;
+    line-height:1.5;
+  }
+  header{
+    padding:18px 16px 4px;
+  }
+  h1{
+    margin:0;
+    font-size:20px;
+    font-weight:700;
+    letter-spacing:.2px;
+  }
+  .sub{
+    color:var(--muted);
+    font-size:12px;
+    margin-top:6px;
+  }
+  .container{
+    padding:10px 12px 24px;
+    max-width:820px;
+    margin:0 auto;
+  }
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr;
+    gap:12px;
+  }
+  @media (min-width:740px){
+    .grid{ grid-template-columns: 1fr 1fr; }
+  }
+  .card{
+    background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.00));
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:14px;
+    box-shadow:0 6px 18px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.02);
+  }
+  .card h2{
+    margin:0 0 10px;
+    font-size:15px;
+    letter-spacing:.3px;
+  }
+  .row{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row > *{ flex:0 0 auto }
+  .pill{
+    border:1px solid var(--border);
+    padding:8px 10px;
+    border-radius:999px;
+    font-size:12px;
+    color:var(--muted);
+  }
+  .btn{
+    appearance:none; border:0; cursor:pointer;
+    background:linear-gradient(180deg, #0ea5e9, #0284c7);
+    color:white; font-weight:700; letter-spacing:.3px;
+    padding:10px 14px; border-radius:12px; font-size:14px;
+    box-shadow:0 8px 20px rgba(2,132,199,.35);
+    transition: transform .05s ease, filter .2s ease;
+  }
+  .btn:active{ transform: translateY(1px) }
+  .btn.secondary{
+    background:linear-gradient(180deg, #374151, #1f2937);
+    box-shadow:none;
+  }
+  .btn.warn{
+    background:linear-gradient(180deg, #f59e0b, #d97706);
+    box-shadow:0 8px 20px rgba(245,158,11,.35);
+  }
+  .btn.danger{
+    background:linear-gradient(180deg, #ef4444, #dc2626);
+    box-shadow:0 8px 20px rgba(239,68,68,.35);
+  }
+  label{ font-size:12px; color:var(--muted); }
+  input[type="number"], select{
+    background:#0b1220; color:#e5e7eb; border:1px solid var(--border);
+    padding:9px 10px; border-radius:10px; font-size:14px; min-width:90px;
+  }
+  .stat{
+    display:grid; grid-template-columns: 120px 1fr; gap:6px; font-size:13px;
+  }
+  .stat div{ color:#cbd5e1; }
+  .stat small{ color:var(--muted) }
+  .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .live{
+    display:grid; grid-template-columns: repeat(3, 1fr); gap:6px;
+    margin-top:6px;
+  }
+  .live .box{
+    background:#0b1220; border:1px solid var(--border);
+    border-radius:12px; padding:10px; text-align:center;
+  }
+  .live .k{ font-size:11px; color:var(--muted); }
+  .live .v{ font-size:14px; font-weight:700; margin-top:4px; }
+  .hint{ font-size:12px; color:var(--muted); margin-top:8px }
+  footer{
+    text-align:center; color:var(--muted); font-size:11px; padding:16px 0 32px;
+  }
+  .ok{ color:var(--ok) }
+  .warnc{ color:var(--warn) }
+  .bad{ color:var(--bad) }
+</style>
+</head>
+<body>
+  <header>
+    <h1>📱 姿态/运动传感器记录器</h1>
+    <div class="sub">支持加速度、重力合成、旋转速率、欧拉角（alpha/beta/gamma）采样与 CSV 导出。iOS 需先点“申请权限”。</div>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <h2>快速操作</h2>
+      <div class="row" style="gap:10px">
+        <button id="btnPermission" class="btn">🔓 申请权限（iOS）</button>
+        <button id="btnStart" class="btn ok">▶️ 开始记录</button>
+        <button id="btnStop" class="btn warn" disabled>⏸️ 暂停</button>
+        <button id="btnExport" class="btn">⬇️ 导出 CSV</button>
+        <button id="btnClear" class="btn danger">🗑️ 清空</button>
+      </div>
+      <div class="row" style="margin-top:10px; gap:16px">
+        <div>
+          <label for="hz">采样率 (Hz)</label><br/>
+          <input id="hz" type="number" min="1" max="120" step="1" value="30" />
+        </div>
+        <div>
+          <label for="maxn">最大记录条数</label><br/>
+          <input id="maxn" type="number" min="100" step="100" value="100000" />
+        </div>
+        <div>
+          <label for="sel">记录字段</label><br/>
+          <select id="sel">
+            <option value="all" selected>全部（推荐）</option>
+            <option value="light">轻量（orientation+acc）</option>
+            <option value="ori">仅 orientation</option>
+            <option value="motion">仅 motion</option>
+          </select>
+        </div>
+        <div>
+          <label>屏幕常亮</label><br/>
+          <button id="btnWake" class="btn secondary">💡 开启</button>
+        </div>
+      </div>
+      <div class="hint">提示：切到后台会自动暂停，回到前台会继续；CSV 文件包含毫秒时间戳与 ISO 时间。</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>设备/状态</h2>
+        <div class="stat">
+          <small>权限状态</small><div id="perm" class="warnc">未申请</div>
+          <small>设备支持</small><div id="support" class="warnc mono">检测中...</div>
+          <small>记录条数</small><div id="count" class="mono">0</div>
+          <small>目标采样率</small><div id="hzStat" class="mono">30 Hz</div>
+          <small>最近采样间隔</small><div id="dt" class="mono">-</div>
+          <small>Wake Lock</small><div id="wake" class="mono">未开启</div>
+        </div>
+        <div class="hint">如 iOS 长时间无数据，先点“申请权限”，并在弹窗中选择允许。</div>
+      </div>
+
+      <div class="card">
+        <h2>Orientation（欧拉角）</h2>
+        <div class="live">
+          <div class="box"><div class="k">alpha (°)</div><div id="alpha" class="v mono">-</div></div>
+          <div class="box"><div class="k">beta (°)</div><div id="beta" class="v mono">-</div></div>
+          <div class="box"><div class="k">gamma (°)</div><div id="gamma" class="v mono">-</div></div>
+        </div>
+        <div class="hint">alpha≈航向/罗盘，beta≈俯仰，gamma≈横滚（标准化取决于设备与浏览器）。</div>
+      </div>
+
+      <div class="card">
+        <h2>Acceleration（m/s²）</h2>
+        <div class="live">
+          <div class="box"><div class="k">ax</div><div id="ax" class="v mono">-</div></div>
+          <div class="box"><div class="k">ay</div><div id="ay" class="v mono">-</div></div>
+          <div class="box"><div class="k">az</div><div id="az" class="v mono">-</div></div>
+        </div>
+        <div class="hint">不含重力。部分机型可能返回 null。</div>
+      </div>
+
+      <div class="card">
+        <h2>Accel+Gravity（m/s²）</h2>
+        <div class="live">
+          <div class="box"><div class="k">gX</div><div id="gx" class="v mono">-</div></div>
+          <div class="box"><div class="k">gY</div><div id="gy" class="v mono">-</div></div>
+          <div class="box"><div class="k">gZ</div><div id="gz" class="v mono">-</div></div>
+        </div>
+        <div class="hint">包含重力的加速度；若同时有 ax，可估算重力分量。</div>
+      </div>
+
+      <div class="card">
+        <h2>Rotation Rate（°/s）</h2>
+        <div class="live">
+          <div class="box"><div class="k">alpha</div><div id="rrA" class="v mono">-</div></div>
+          <div class="box"><div class="k">beta</div><div id="rrB" class="v mono">-</div></div>
+          <div class="box"><div class="k">gamma</div><div id="rrG" class="v mono">-</div></div>
+        </div>
+        <div class="hint">陀螺仪角速度。</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>© Sensor Recorder · 纯前端本地运行 · 建议在 HTTPS 环境与手机浏览器中使用</footer>
+
+<script>
+(()=>{
+
+/** ====== DOM ====== */
+const $ = sel => document.querySelector(sel);
+const btnPermission = $('#btnPermission');
+const btnStart = $('#btnStart');
+const btnStop = $('#btnStop');
+const btnExport = $('#btnExport');
+const btnClear = $('#btnClear');
+const btnWake = $('#btnWake');
+const hzInput = $('#hz');
+const maxnInput = $('#maxn');
+const selFields = $('#sel');
+
+const el = {
+  perm: $('#perm'), support: $('#support'), count: $('#count'),
+  hzStat: $('#hzStat'), dt: $('#dt'), wake: $('#wake'),
+  alpha: $('#alpha'), beta: $('#beta'), gamma: $('#gamma'),
+  ax: $('#ax'), ay: $('#ay'), az: $('#az'),
+  gx: $('#gx'), gy: $('#gy'), gz: $('#gz'),
+  rrA: $('#rrA'), rrB: $('#rrB'), rrG: $('#rrG'),
+};
+
+/** ====== State ====== */
+let recording = false;
+let lastSample = 0;
+let targetHz = parseInt(hzInput.value, 10) || 30;
+let minDt = 1000 / targetHz;
+let wakeLock = null;
+
+const data = []; // array of records
+let latest = {
+  alpha:null, beta:null, gamma:null,
+  ax:null, ay:null, az:null,
+  gx:null, gy:null, gz:null,
+  rrA:null, rrB:null, rrG:null
+};
+
+/** ====== Utils ====== */
+function fmt(v, digits=2){
+  if (v===null || v===undefined || Number.isNaN(v)) return '-';
+  return Number(v).toFixed(digits);
+}
+function nowIso(){ return new Date().toISOString(); }
+function ts(){ return Date.now(); }
+
+/** ====== Feature Detection ====== */
+const supports = {
+  orientation: 'DeviceOrientationEvent' in window,
+  motion: 'DeviceMotionEvent' in window,
+  secure: window.isSecureContext === true
+};
+el.support.textContent = `orientation:${supports.orientation} | motion:${supports.motion} | secure:${supports.secure}`;
+
+/** ====== Permission (iOS) ====== */
+async function requestPermissions(){
+  try{
+    let o='n/a', m='n/a';
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      o = await DeviceOrientationEvent.requestPermission();
+    }
+    if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function'){
+      m = await DeviceMotionEvent.requestPermission();
+    }
+    const ok = (o==='granted' || o==='n/a') && (m==='granted' || m==='n/a');
+    el.perm.textContent = ok ? '已授权' : `orientation:${o}, motion:${m}`;
+    el.perm.className = ok ? 'ok' : (o==='denied'||m==='denied')?'bad':'warnc';
+  }catch(err){
+    el.perm.textContent = '无需或不支持显式授权';
+    el.perm.className = 'ok';
+  }
+}
+
+/** ====== Wake Lock ====== */
+async function toggleWake(){
+  if (!('wakeLock' in navigator)){
+    el.wake.textContent = '不支持';
+    return;
+  }
+  try{
+    if (wakeLock){
+      await wakeLock.release();
+      wakeLock = null;
+      el.wake.textContent = '未开启';
+      btnWake.textContent = '💡 开启';
+    }else{
+      wakeLock = await navigator.wakeLock.request('screen');
+      el.wake.textContent = '已开启';
+      btnWake.textContent = '💡 关闭';
+      wakeLock.addEventListener('release', ()=> {
+        wakeLock = null; el.wake.textContent = '已释放';
+      });
+    }
+  }catch(e){
+    el.wake.textContent = '失败';
+  }
+}
+
+/** ====== Event Handlers ====== */
+function onOrientation(e){
+  latest.alpha = e.alpha ?? null;
+  latest.beta  = e.beta  ?? null;
+  latest.gamma = e.gamma ?? null;
+
+  el.alpha.textContent = fmt(latest.alpha);
+  el.beta.textContent  = fmt(latest.beta);
+  el.gamma.textContent = fmt(latest.gamma);
+
+  tickMaybe();
+}
+
+function onMotion(e){
+  const acc = e.acceleration || {};
+  const accG = e.accelerationIncludingGravity || {};
+  const rr = e.rotationRate || {};
+
+  latest.ax = acc.x ?? null;
+  latest.ay = acc.y ?? null;
+  latest.az = acc.z ?? null;
+
+  latest.gx = accG.x ?? null;
+  latest.gy = accG.y ?? null;
+  latest.gz = accG.z ?? null;
+
+  latest.rrA = rr.alpha ?? null;
+  latest.rrB = rr.beta ?? null;
+  latest.rrG = rr.gamma ?? null;
+
+  el.ax.textContent = fmt(latest.ax);
+  el.ay.textContent = fmt(latest.ay);
+  el.az.textContent = fmt(latest.az);
+
+  el.gx.textContent = fmt(latest.gx);
+  el.gy.textContent = fmt(latest.gy);
+  el.gz.textContent = fmt(latest.gz);
+
+  el.rrA.textContent = fmt(latest.rrA);
+  el.rrB.textContent = fmt(latest.rrB);
+  el.rrG.textContent = fmt(latest.rrG);
+
+  tickMaybe();
+}
+
+function tickMaybe(){
+  if (!recording) return;
+  const t = ts();
+  const dt = t - lastSample;
+  if (dt < minDt) return;
+  lastSample = t;
+  el.dt.textContent = `${dt} ms`;
+
+  const mode = selFields.value;
+  const row = {
+    ts: t,
+    iso: nowIso()
+  };
+  if (mode==='all' || mode==='ori'){
+    row.alpha = latest.alpha; row.beta = latest.beta; row.gamma = latest.gamma;
+  }
+  if (mode==='all' || mode==='motion' || mode==='light'){
+    row.ax = latest.ax; row.ay = latest.ay; row.az = latest.az;
+    row.gx = latest.gx; row.gy = latest.gy; row.gz = latest.gz;
+    row.rrA = latest.rrA; row.rrB = latest.rrB; row.rrG = latest.rrG;
+  }
+  data.push(row);
+  // 限制最大条数
+  const maxn = parseInt(maxnInput.value, 10) || 100000;
+  if (data.length > maxn) data.shift();
+
+  el.count.textContent = String(data.length);
+
+  // 轻量自动备份（每 200 条）
+  if (data.length % 200 === 0){
+    try{ localStorage.setItem('sensor_backup', JSON.stringify(data.slice(-5000))); }catch(e){}
+  }
+}
+
+/** ====== Start/Stop ====== */
+function start(){
+  if (recording) return;
+  recording = true;
+  targetHz = parseInt(hzInput.value, 10) || 30;
+  minDt = 1000 / targetHz;
+  el.hzStat.textContent = `${targetHz} Hz`;
+
+  window.addEventListener('deviceorientation', onOrientation, true);
+  window.addEventListener('devicemotion', onMotion, true);
+
+  btnStart.disabled = true;
+  btnStop.disabled = false;
+}
+
+function stop(){
+  if (!recording) return;
+  recording = false;
+  window.removeEventListener('deviceorientation', onOrientation, true);
+  window.removeEventListener('devicemotion', onMotion, true);
+  btnStart.disabled = false;
+  btnStop.disabled = true;
+}
+
+/** ====== Export CSV ====== */
+function exportCSV(){
+  if (!data.length){ alert('还没有数据，先开始记录一会儿吧～'); return; }
+
+  // 收集所有可能的列，保证 CSV 头完整
+  const colsSet = new Set(['ts','iso']);
+  for (const r of data){
+    for (const k of Object.keys(r)){ colsSet.add(k); }
+  }
+  const cols = Array.from(colsSet);
+  // 头部排序更友好
+  const order = ['ts','iso','alpha','beta','gamma','ax','ay','az','gx','gy','gz','rrA','rrB','rrG'];
+  cols.sort((a,b)=> order.indexOf(a)===-1 && order.indexOf(b)===-1 ? a.localeCompare(b) : (order.indexOf(a)===-1?999:order.indexOf(a)) - (order.indexOf(b)===-1?999:order.indexOf(b)));
+
+  const esc = v => {
+    if (v===null || v===undefined) return '';
+    const s = String(v);
+    if (/[,"\n]/.test(s)) return `"${s.replace(/"/g,'""')}"`;
+    return s;
+  };
+
+  let csv = cols.join(',') + '\n';
+  for (const r of data){
+    csv += cols.map(c => esc(r[c])).join(',') + '\n';
+  }
+
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const tsStr = new Date().toISOString().replace(/[:.]/g,'-');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `sensor_log_${tsStr}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=> URL.revokeObjectURL(url), 5000);
+}
+
+/** ====== Clear ====== */
+function clearAll(){
+  if (!confirm('确定要清空当前记录？')) return;
+  data.length = 0;
+  el.count.textContent = '0';
+  try{ localStorage.removeItem('sensor_backup'); }catch(e){}
+}
+
+/** ====== Visibility Auto Pause ====== */
+document.addEventListener('visibilitychange', ()=>{
+  if (document.hidden && recording){
+    stop();
+  }else if (!document.hidden && !recording){
+    // 不自动恢复，避免误采；如需自动恢复，可在此 start()
+  }
+});
+
+/** ====== Restore Backup ====== */
+(function restore(){
+  try{
+    const raw = localStorage.getItem('sensor_backup');
+    if (raw){
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length){
+        data.push(...arr);
+        el.count.textContent = String(data.length);
+      }
+    }
+  }catch(e){}
+})();
+
+/** ====== Bindings ====== */
+btnPermission.addEventListener('click', requestPermissions);
+btnStart.addEventListener('click', start);
+btnStop.addEventListener('click', stop);
+btnExport.addEventListener('click', exportCSV);
+btnClear.addEventListener('click', clearAll);
+btnWake.addEventListener('click', toggleWake);
+hzInput.addEventListener('change', ()=> {
+  targetHz = parseInt(hzInput.value, 10) || 30;
+  minDt = 1000 / targetHz;
+  el.hzStat.textContent = `${targetHz} Hz`;
+});
+
+})();
+</script>
+</body>
+</html>
